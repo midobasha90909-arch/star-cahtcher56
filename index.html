@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صيّاد النجوم</title>
+<style>
+  :root { --sky:#1d2350; --ink:#f3f5ff; --star:#ffd24a; --rock:#ff6b7a; --ship:#5ee0c1; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--sky); color:var(--ink); font-family:Tahoma,Arial,sans-serif;
+         display:flex; flex-direction:column; align-items:center; gap:10px; padding:12px; }
+  h1 { font-size:1.5rem; }
+  #hud { display:flex; gap:24px; }
+  canvas { width:min(100%,400px, 52vh); aspect-ratio:2/3; border:2px solid #4a55a0;
+           border-radius:12px; touch-action:none; }
+  p { font-size:.9rem; opacity:.8; }
+</style>
+</head>
+<body>
+<h1>صيّاد النجوم</h1>
+<div id="hud"><span>النقط: <b id="score">0</b></span><span>الأرواح: <b id="lives">3</b></span><span>الأعلى: <b id="best">0</b></span></div>
+<canvas id="c" width="400" height="600"></canvas>
+<p>حرّك بصباعك أو بالماوس أو بالأسهم. لمّ النجوم واهرب من الصخور.</p>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+const $ = id => document.getElementById(id);
+let best = 0;
+try { best = +localStorage.getItem('best') || 0; } catch (e) {}
+$('best').textContent = best;
+
+let x = 200, items = [], score = 0, lives = 3, running = false, timer = 0, last = 0;
+const keys = {};
+
+function start() {
+  x = 200; items = []; score = 0; lives = 3; timer = 0; running = true;
+  hud();
+}
+function hud() { $('score').textContent = score; $('lives').textContent = lives; $('best').textContent = best; }
+function move(e) {
+  const r = c.getBoundingClientRect();
+  x = (e.clientX - r.left) * c.width / r.width;
+}
+c.addEventListener('pointerdown', e => { if (!running) start(); move(e); });
+c.addEventListener('pointermove', move);
+addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (!running && (e.key === ' ' || e.key === 'Enter')) start();
+  if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
+});
+addEventListener('keyup', e => keys[e.key] = false);
+
+function update(dt) {
+  if (keys.ArrowLeft) x -= 420 * dt;
+  if (keys.ArrowRight) x += 420 * dt;
+  x = Math.max(25, Math.min(375, x));
+
+  timer -= dt;
+  if (timer <= 0) {
+    items.push({ x: 20 + Math.random() * 360, y: -20, rock: Math.random() < 0.35 });
+    timer = Math.max(0.3, 0.8 - score * 0.01);
+  }
+  const speed = 180 + score * 6;
+  items = items.filter(i => {
+    i.y += speed * dt;
+    if (Math.hypot(i.x - x, i.y - 550) < 34) {
+      if (i.rock) lives--; else score++;
+      return false;
+    }
+    return i.y < 620;
+  });
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('best', best); } catch (e) {}
+  }
+  if (lives <= 0) running = false;
+  hud();
+}
+
+function draw() {
+  g.clearRect(0, 0, 400, 600);
+  for (const i of items) {
+    g.fillStyle = i.rock ? '#ff6b7a' : '#ffd24a';
+    g.beginPath();
+    if (i.rock) g.arc(i.x, i.y, 16, 0, Math.PI * 2);
+    else for (let n = 0; n < 10; n++) {
+      const a = n * Math.PI / 5 - Math.PI / 2, r = n % 2 ? 7 : 16;
+      g.lineTo(i.x + Math.cos(a) * r, i.y + Math.sin(a) * r);
+    }
+    g.fill();
+  }
+  g.fillStyle = '#5ee0c1';
+  g.beginPath(); g.moveTo(x, 525); g.lineTo(x + 25, 575); g.lineTo(x, 562); g.lineTo(x - 25, 575); g.fill();
+  if (!running) {
+    g.fillStyle = '#f3f5ff'; g.textAlign = 'center'; g.direction = 'rtl';
+    g.font = 'bold 30px Tahoma';
+    g.fillText(lives <= 0 ? 'خلصت! نقطك ' + score : 'جاهز؟', 200, 270);
+    g.font = '20px Tahoma';
+    g.fillText('دوس علشان تلعب', 200, 315);
+  }
+}
+
+function loop(t) {
+  const dt = Math.min((t - last) / 1000, 0.05); last = t;
+  if (running) update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
